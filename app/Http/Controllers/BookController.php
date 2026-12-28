@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Inertia\Inertia;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 use App\Models\Books;
 use App\Models\BookCategory;
@@ -12,7 +14,7 @@ class BookController extends Controller
 {
     public function index()
     {
-        $books = Books::with('category')->get()->map(function ($book) {
+        $books = Books::with('category')->withInventoryCounts()->get()->map(function ($book) {
             return [
                 'id' => $book->id,
                 'title' => $book->title,
@@ -22,6 +24,7 @@ class BookController extends Controller
                 'image' => $book->image ? asset('storage/' . $book->image) : null,
                 'description' => $book->description,
                 'status' => $book->status,
+                ...$book->inventoryCounts(),
                 'created_at' => $book->created_at->format('d/m/Y h:i:s A'),
                 'updated_at' => $book->updated_at->format('d/m/Y h:i:s A'),
             ];
@@ -49,25 +52,20 @@ class BookController extends Controller
 
     public function store(Request $request)
     {
-        $request->validate([
+        $data = $request->validate([
             'title' => 'required|string|max:255',
             'author' => 'required|string|max:255',
             'category_id' => 'nullable|exists:book_categories,id',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
             'description' => 'nullable|string',
             'status' => 'required|string|in:Available,Unavailable',
-            'total_quantity' => 'required|integer|min:1',
+            'total_quantity' => 'required|integer|min:0|max:2147483647',
         ]);
-
-        $data = $request->all();
 
         if ($request->hasFile('image')) {
             $imagePath = $request->file('image')->store('books', 'public');
             $data['image'] = $imagePath;
         }
-
-        // Set available_quantity equal to total_quantity on creation
-        $data['available_quantity'] = $request->total_quantity;
 
         Books::create($data);
 
@@ -103,7 +101,7 @@ class BookController extends Controller
                 'image' => $book->image ? asset('storage/' . $book->image) : null,
                 'description' => $book->description,
                 'status' => $book->status,
-                'total_quantity' => $book->total_quantity,
+                ...$book->inventoryCounts(),
             ],
             'categories' => $categories,
         ]);
@@ -111,35 +109,32 @@ class BookController extends Controller
 
     public function update(Request $request, string $id)
     {
-        $request->validate([
+        $data = $request->validate([
             'title' => 'required|string|max:255',
             'author' => 'required|string|max:255',
             'category_id' => 'nullable|exists:book_categories,id',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
+            'remove_image' => 'sometimes|boolean',
             'description' => 'nullable|string',
             'status' => 'required|string|in:Available,Unavailable',
-            'total_quantity' => 'required|integer|min:1',
+            'total_quantity' => 'required|integer|min:0|max:2147483647',
         ]);
 
-        $book = Books::findOrFail($id);
-        $data = $request->all();
-
-        if ($request->hasFile('image')) {
-            // Delete old image if exists
-            if ($book->image && \Storage::disk('public')->exists($book->image)) {
-                \Storage::disk('public')->delete($book->image);
+        DB::transaction(function () use ($request, $id, $data) {
+            $book = Books::query()->lockForUpdate()->findOrFail($id);
+            if ((int) $data['total_quantity'] < $book->allocatedQuantity()) {
+                throw ValidationException::withMessages(['total_quantity' => 'Quantity cannot be lower than the number of reserved and borrowed copies.']);
             }
-            $imagePath = $request->file('image')->store('books', 'public');
-            $data['image'] = $imagePath;
-        }
-
-        // Update available_quantity if total_quantity changed
-        if ($request->total_quantity != $book->total_quantity) {
-            $difference = $request->total_quantity - $book->total_quantity;
-            $data['available_quantity'] = max(0, $book->available_quantity + $difference);
-        }
-
-        $book->update($data);
+            unset($data['image'], $data['remove_image']);
+            if ($request->hasFile('image') || $request->boolean('remove_image')) {
+                $oldImage = $book->image;
+                $data['image'] = $request->hasFile('image') ? $request->file('image')->store('books', 'public') : null;
+                if ($oldImage) {
+                    DB::afterCommit(fn () => \Storage::disk('public')->delete($oldImage));
+                }
+            }
+            $book->update($data);
+        });
 
         return redirect()->route('books.index')->with('success', 'Book updated successfully');
     }
@@ -156,12 +151,16 @@ class BookController extends Controller
             return back()->with('error', 'Book not found');
         }
 
-        // Delete image if exists
-        if ($book->image && \Storage::disk('public')->exists($book->image)) {
-            \Storage::disk('public')->delete($book->image);
-        }
-
-        $book->delete();
+        DB::transaction(function () use ($id) {
+            $book = Books::query()->lockForUpdate()->findOrFail($id);
+            if ($book->allocatedQuantity() > 0) {
+                throw ValidationException::withMessages(['book' => 'Resolve outstanding reservations before deleting this book.']);
+            }
+            $book->delete();
+            if ($book->image) {
+                DB::afterCommit(fn () => \Storage::disk('public')->delete($book->image));
+            }
+        });
 
         return redirect()->route('books.index')->with('success', 'Book deleted successfully');
     }

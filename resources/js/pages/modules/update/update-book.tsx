@@ -27,6 +27,7 @@ type BookFormData = {
     author: string;
     category_id: string;
     image: File | null;
+    remove_image: boolean;
     description: string;
     status: string;
     total_quantity: string;
@@ -41,7 +42,9 @@ type CreateBookProps = {
         image?: string | null;
         description: string;
         status: string;
-        total_quantity?: number;
+        total_quantity: number;
+        reserved_quantity: number;
+        borrowed_quantity: number;
     };
     categories: Category[];
 }
@@ -53,9 +56,10 @@ const CreateBook = ({ book, categories }: CreateBookProps) => {
         author: book.author,
         category_id: book.category_id || "",
         image: null,
+        remove_image: false,
         description: book.description || "",
         status: book.status,
-        total_quantity: book.total_quantity?.toString() || "1",
+        total_quantity: String(book.total_quantity),
     });
 
     const breadcrumbs: BreadcrumbItem[] = [
@@ -75,7 +79,7 @@ const CreateBook = ({ book, categories }: CreateBookProps) => {
     const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (file) {
-            setData("image", file);
+            setData((previous) => ({ ...previous, image: file, remove_image: false }));
             const reader = new FileReader();
             reader.onloadend = () => {
                 setImagePreview(reader.result as string);
@@ -85,14 +89,15 @@ const CreateBook = ({ book, categories }: CreateBookProps) => {
     };
 
     const removeImage = () => {
-        setData("image", null);
+        setData((previous) => ({ ...previous, image: null, remove_image: true }));
         setImagePreview(null);
     };
 
     const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
         setProcessing(true);
         e.preventDefault();
-        router.put(route("books.update", { id: data.id }), data, {
+        router.post(route("books.update", { id: data.id }), { ...data, _method: 'put' }, {
+            forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 toast.success("Book updated successfully");
@@ -193,17 +198,17 @@ const CreateBook = ({ book, categories }: CreateBookProps) => {
 
                         <div className="grid w-full items-center gap-4 mt-4">
                             <div className="flex flex-col space-y-1.5">
-                                <Label htmlFor="total_quantity">Quantity</Label>
+                                <Label htmlFor="total_quantity">Total quantity</Label>
                                 <Input
                                     id="total_quantity"
                                     type="number"
-                                    min="1"
+                                    min={book.reserved_quantity + book.borrowed_quantity}
                                     value={data.total_quantity}
                                     onChange={(e) => setData("total_quantity", e.target.value)}
-                                    placeholder="Number of books available"
+                                    placeholder="Total number of copies"
                                 />
                                 <p className="text-xs text-muted-foreground">
-                                    Total number of copies available for reservation
+                                    Includes {book.reserved_quantity} reserved and {book.borrowed_quantity} borrowed copies.
                                 </p>
                             </div>
                         </div>

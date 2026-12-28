@@ -96,7 +96,7 @@ export default function EditEquipmentReservation({ equipments, equipmentReservat
                                     <SelectContent>
                                         {equipments.map(function (equipment) {
                                             return (
-                                                <SelectItem key={equipment.id} value={equipment.id.toString()} disabled={equipment.status === 'In Use'}>{equipment.status} - {equipment.name}</SelectItem>
+                                                <SelectItem key={equipment.id} value={equipment.id.toString()} disabled={equipment.status === 'Unavailable' && String(equipment.id) !== String(equipmentReservation.equipment_id)}>{equipment.status} - {equipment.name}</SelectItem>
                                             )
                                         })}
                                     </SelectContent>

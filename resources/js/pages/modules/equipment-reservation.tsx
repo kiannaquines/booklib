@@ -42,6 +42,7 @@ export type EquipmentReservation = {
   study_space: string;
   start_time: string;
   end_time: string;
+  status: string;
   created_at: string;
   updated_at: string;
 }
@@ -76,6 +77,10 @@ const EquipmentReservation = ({ equipmentReservations }: EquipmentReservationPro
                 {
                   value: "Rejected",
                   label: "Rejected",
+                },
+                {
+                  value: "Returned",
+                  label: "Returned",
                 },
               ]}
             />

@@ -105,7 +105,7 @@ function EquipmentReservationActionsCell({ equipmentReservation }: EquipmentRese
                 <DropdownMenuContent align="end" className="w-40">
                     <DropdownMenuLabel>Actions</DropdownMenuLabel>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={() =>
+                    <DropdownMenuItem disabled={equipmentReservation.status !== 'Pending'} onClick={() =>
                         router.visit(route('student.editEquipmentReservation', { id: String(equipmentReservation.id) }))
                     }>
                         <Edit className="mr-2 h-4 w-4" />
@@ -113,6 +113,7 @@ function EquipmentReservationActionsCell({ equipmentReservation }: EquipmentRese
                     </DropdownMenuItem>
                     <DropdownMenuItem
                         className="text-red-600 focus:text-red-600 focus:bg-red-50"
+                        disabled={equipmentReservation.status === 'Approved'}
                         onClick={openDeleteDialog}
                     >
                         <Trash2 className="mr-2 h-4 w-4" />

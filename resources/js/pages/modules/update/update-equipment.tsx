@@ -22,6 +22,7 @@ type EquipmentFormData = {
     id: string;
     name: string;
     image: File | null;
+    remove_image: boolean;
     description: string;
     status: string;
     total_quantity: string;
@@ -34,7 +35,9 @@ type UpdateEquipmentProps = {
         image?: string | null;
         description: string;
         status: string;
-        total_quantity?: number;
+        total_quantity: number;
+        reserved_quantity: number;
+        borrowed_quantity: number;
     };
 }
 
@@ -44,9 +47,10 @@ const UpdateEquipment = ({ equipment }: UpdateEquipmentProps) => {
         id: equipment.id,
         name: equipment.name,
         image: null,
+        remove_image: false,
         description: equipment.description || "",
         status: equipment.status,
-        total_quantity: equipment.total_quantity?.toString() || "1",
+        total_quantity: String(equipment.total_quantity),
     })
 
 
@@ -67,7 +71,7 @@ const UpdateEquipment = ({ equipment }: UpdateEquipmentProps) => {
     const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (file) {
-            setData("image", file);
+            setData((previous) => ({ ...previous, image: file, remove_image: false }));
             const reader = new FileReader();
             reader.onloadend = () => {
                 setImagePreview(reader.result as string);
@@ -77,14 +81,15 @@ const UpdateEquipment = ({ equipment }: UpdateEquipmentProps) => {
     };
 
     const removeImage = () => {
-        setData("image", null);
+        setData((previous) => ({ ...previous, image: null, remove_image: true }));
         setImagePreview(null);
     };
 
     const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
         setProcessing(true);
         e.preventDefault();
-        router.put(route('equipments.update', { id: data.id }), data, {
+        router.post(route('equipments.update', { id: data.id }), { ...data, _method: 'put' }, {
+            forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 toast.success('Equipment updated successfully');
@@ -148,17 +153,17 @@ const UpdateEquipment = ({ equipment }: UpdateEquipmentProps) => {
 
                         <div className="grid w-full items-center gap-4 mt-4">
                             <div className="flex flex-col space-y-1.5">
-                                <Label htmlFor="total_quantity">Quantity</Label>
+                                <Label htmlFor="total_quantity">Total quantity</Label>
                                 <Input
                                     id="total_quantity"
                                     type="number"
-                                    min="1"
+                                    min={equipment.reserved_quantity + equipment.borrowed_quantity}
                                     value={data.total_quantity}
                                     onChange={(e) => setData("total_quantity", e.target.value)}
-                                    placeholder="Number of equipment available"
+                                    placeholder="Total number of units"
                                 />
                                 <p className="text-xs text-muted-foreground">
-                                    Total number of units available for reservation
+                                    Includes {equipment.reserved_quantity} reserved and {equipment.borrowed_quantity} borrowed units.
                                 </p>
                             </div>
                         </div>

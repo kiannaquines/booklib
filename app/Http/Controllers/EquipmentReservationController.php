@@ -9,6 +9,7 @@ use App\Models\StudySpace;
 use App\Models\User;
 use Spatie\Permission\Models\Role;
 use Inertia\Inertia;
+use App\Services\InventoryReservations;
 
 class EquipmentReservationController extends Controller
 {
@@ -35,11 +36,11 @@ class EquipmentReservationController extends Controller
 
     public function create()
     {
-        $equipments = Equipment::get()->map(function ($row) {
+        $equipments = Equipment::withInventoryCounts()->get()->map(function ($row) {
             return [
                 'id' => $row->id,
                 'name' => $row->name,
-                'status' => $row->status,
+                'status' => $row->availabilityReason() ? 'Unavailable' : 'Available',
             ];
         });
 
@@ -58,13 +59,13 @@ class EquipmentReservationController extends Controller
 
     public function store(Request $request)
     {
-        $request->validate([
+        $data = $request->validate([
             'user_id' => 'required|exists:users,id',
             'equipment_id' => 'required|exists:equipments,id',
             'status' => 'required|in:Pending,Approved,Rejected',
         ]);
 
-        $request->merge([
+        $data = array_merge($data, [
             'start_time' => now(),
             'end_time' => now()->addDays(3),
         ]);
@@ -78,11 +79,7 @@ class EquipmentReservationController extends Controller
                 'user_id' => 'User already have a equipment reservation today'
             ]);
         } else {
-            EquipmentReservation::create($request->all());
-
-            Equipment::where('id', $request->equipment_id)->update([
-                'status' => 'Unavailable',
-            ]);
+            app(InventoryReservations::class)->create(Equipment::class, 'equipment_id', $data);
 
             return redirect()->route('equipment-reservations.index')->with('success', 'Equipment reservation created successfully');
         }
@@ -102,11 +99,11 @@ class EquipmentReservationController extends Controller
             return back()->with('error', 'Equipment reservation not found');
         }
 
-        $equipments = Equipment::get()->map(function ($row) {
+        $equipments = Equipment::withInventoryCounts()->get()->map(function ($row) {
             return [
                 'id' => $row->id,
                 'name' => $row->name,
-                'status' => $row->status,
+                'status' => $row->availabilityReason() ? 'Unavailable' : 'Available',
             ];
         });
 
@@ -136,13 +133,13 @@ class EquipmentReservationController extends Controller
             return back()->with('error', 'Equipment reservation not found');
         }
 
-        $request->validate([
+        $data = $request->validate([
             'user_id' => 'required|exists:users,id',
             'equipment_id' => 'required|exists:equipments,id',
-            'status' => 'required|in:Pending,Approved,Rejected',
+            'status' => 'required|in:Pending,Approved,Rejected,Returned',
         ]);
 
-        $equipmentReservation->update($request->all());
+        app(InventoryReservations::class)->update(Equipment::class, 'equipment_id', $id, $data);
 
         return redirect()->route('equipment-reservations.index')->with('success', 'Equipment reservation updated successfully');
     }
@@ -160,7 +157,7 @@ class EquipmentReservationController extends Controller
             return back()->with('error', 'Equipment reservation not found');
         }
 
-        $equipmentReservation->delete();
+        app(InventoryReservations::class)->delete(Equipment::class, 'equipment_id', $id, $request->user()->hasRole('admin') ? null : (int) $request->user()->id);
 
         if ($request->user()->hasRole('admin')) {
             return redirect()->route('equipment-reservations.index')->with('success', 'Equipment reservation deleted successfully');

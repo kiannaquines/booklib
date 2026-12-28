@@ -143,7 +143,7 @@ const UpdateBookReservation = ({ bookReservation, users, books }: CreateBookRese
                                     <SelectContent>
                                         {books.map(function (book) {
                                             return (
-                                                <SelectItem key={book.id} value={book.id.toString()} disabled={book.status === 'Unavailable'}>{book.status} - {book.title}</SelectItem>
+                                                <SelectItem key={book.id} value={book.id.toString()} disabled={book.status === 'Unavailable' && String(book.id) !== String(bookReservation.book_id)}>{book.status} - {book.title}</SelectItem>
                                             )
                                         })}
                                     </SelectContent>
@@ -160,9 +160,9 @@ const UpdateBookReservation = ({ bookReservation, users, books }: CreateBookRese
                                         <SelectValue placeholder="Status" />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        {['Pending', 'Approved', 'Rejected'].map(function (status) {
+                                        {['Pending', 'Approved', 'Rejected', 'Returned'].map(function (status) {
                                             return (
-                                                <SelectItem key={status} value={status}>{status}</SelectItem>
+                                                <SelectItem key={status} value={status} disabled={status === 'Returned' && !['Approved', 'Returned'].includes(bookReservation.status)}>{status}</SelectItem>
                                             )
                                         })}
                                     </SelectContent>

@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\Books;
 use App\Models\StudySpace;
 use Spatie\Permission\Models\Role;
+use App\Services\InventoryReservations;
 
 class BookReservationController extends Controller
 {
@@ -44,11 +45,11 @@ class BookReservationController extends Controller
             ];
         });
 
-        $books = Books::get()->map(function ($book) {
+        $books = Books::withInventoryCounts()->get()->map(function ($book) {
             return [
                 'id' => $book->id,
                 'title' => $book->title,
-                'status' => $book->status,
+                'status' => $book->availabilityReason() ? 'Unavailable' : 'Available',
             ];
         });
 
@@ -60,13 +61,13 @@ class BookReservationController extends Controller
 
     public function store(Request $request)
     {
-        $request->validate([
+        $data = $request->validate([
             'user_id' => 'required|exists:users,id',
             'book_id' => 'required|exists:books,id',
             'status' => 'required|in:Pending,Approved,Rejected',
         ]);
 
-        $request->merge([
+        $data = array_merge($data, [
             'start_time' => now(),
             'end_time' => now()->addDays(3),
         ]);
@@ -80,11 +81,7 @@ class BookReservationController extends Controller
                 'user_id' => 'User already have a book reservation today'
             ]);
         } else {
-            BookReservation::create($request->all());
-
-            Books::where('id', $request->book_id)->update([
-                'status' => 'Unavailable',
-            ]);
+            app(InventoryReservations::class)->create(Books::class, 'book_id', $data);
 
             return redirect()->route('book-reservations.index')->with('success', 'Book reservation created successfully');
         }
@@ -110,11 +107,11 @@ class BookReservationController extends Controller
             ];
         });
 
-        $books = Books::get()->map(function ($book) {
+        $books = Books::withInventoryCounts()->get()->map(function ($book) {
             return [
                 'id' => $book->id,
                 'title' => $book->title,
-                'status' => $book->status,
+                'status' => $book->availabilityReason() ? 'Unavailable' : 'Available',
             ];
         });
 
@@ -129,14 +126,13 @@ class BookReservationController extends Controller
 
     public function update(Request $request, string $id)
     {
-        $request->validate([
+        $data = $request->validate([
             'user_id' => 'required|exists:users,id',
             'book_id' => 'required|exists:books,id',
-            'status' => 'required|in:Pending,Approved,Rejected',
+            'status' => 'required|in:Pending,Approved,Rejected,Returned',
         ]);
 
-        $bookReservation = BookReservation::findOrFail($id);
-        $bookReservation->update($request->all());
+        app(InventoryReservations::class)->update(Books::class, 'book_id', $id, $data);
 
         return redirect()->route('book-reservations.index')->with('success', 'Book reservation updated successfully');
     }
@@ -152,7 +148,7 @@ class BookReservationController extends Controller
         if (!$bookReservation) {
             return back()->with('error', 'Book reservation not found');
         }
-        $bookReservation->delete();
+        app(InventoryReservations::class)->delete(Books::class, 'book_id', $id, $request->user()->hasRole('admin') ? null : (int) $request->user()->id);
 
         if ($request->user()->hasRole('admin')) {
             return redirect()->route(route: 'book-reservations.index')->with('success', 'Book reservation deleted successfully');

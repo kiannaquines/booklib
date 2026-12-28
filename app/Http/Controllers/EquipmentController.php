@@ -5,18 +5,21 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Models\Equipment;
 use Inertia\Inertia;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class EquipmentController extends Controller
 {
     public function index()
     {
-        $equipments = Equipment::get()->map(function ($equipment) {
+        $equipments = Equipment::withInventoryCounts()->get()->map(function ($equipment) {
             return [
                 'id' => $equipment->id,
                 'name' => $equipment->name,
                 'image' => $equipment->image ? asset('storage/' . $equipment->image) : null,
                 'description' => $equipment->description,
                 'status' => $equipment->status,
+                ...$equipment->inventoryCounts(),
                 'created_at' => $equipment->created_at->format('d/m/Y h:i:s A'),
                 'updated_at' => $equipment->updated_at->format('d/m/Y h:i:s A'),
             ];
@@ -33,23 +36,18 @@ class EquipmentController extends Controller
 
     public function store(Request $request)
     {
-        $request->validate([
+        $data = $request->validate([
             'name' => 'required|string|max:255',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
             'description' => 'nullable|string',
             'status' => 'required|string|in:Available,Unavailable',
-            'total_quantity' => 'required|integer|min:1',
+            'total_quantity' => 'required|integer|min:0|max:2147483647',
         ]);
-
-        $data = $request->all();
 
         if ($request->hasFile('image')) {
             $imagePath = $request->file('image')->store('equipments', 'public');
             $data['image'] = $imagePath;
         }
-
-        // Set available_quantity equal to total_quantity on creation
-        $data['available_quantity'] = $request->total_quantity;
 
         Equipment::create($data);
 
@@ -75,40 +73,37 @@ class EquipmentController extends Controller
                 'image' => $equipment->image ? asset('storage/' . $equipment->image) : null,
                 'description' => $equipment->description,
                 'status' => $equipment->status,
-                'total_quantity' => $equipment->total_quantity,
+                ...$equipment->inventoryCounts(),
             ],
         ]);
     }
 
     public function update(Request $request, string $id)
     {
-        $request->validate([
+        $data = $request->validate([
             'name' => 'required|string|max:255',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
+            'remove_image' => 'sometimes|boolean',
             'description' => 'nullable|string',
             'status' => 'required|string|in:Available,Unavailable',
-            'total_quantity' => 'required|integer|min:1',
+            'total_quantity' => 'required|integer|min:0|max:2147483647',
         ]);
 
-        $equipment = Equipment::findOrFail($id);
-        $data = $request->all();
-
-        if ($request->hasFile('image')) {
-            // Delete old image if exists
-            if ($equipment->image && \Storage::disk('public')->exists($equipment->image)) {
-                \Storage::disk('public')->delete($equipment->image);
+        DB::transaction(function () use ($request, $id, $data) {
+            $equipment = Equipment::query()->lockForUpdate()->findOrFail($id);
+            if ((int) $data['total_quantity'] < $equipment->allocatedQuantity()) {
+                throw ValidationException::withMessages(['total_quantity' => 'Quantity cannot be lower than the number of reserved and borrowed units.']);
             }
-            $imagePath = $request->file('image')->store('equipments', 'public');
-            $data['image'] = $imagePath;
-        }
-
-        // Update available_quantity if total_quantity changed
-        if ($request->total_quantity != $equipment->total_quantity) {
-            $difference = $request->total_quantity - $equipment->total_quantity;
-            $data['available_quantity'] = max(0, $equipment->available_quantity + $difference);
-        }
-
-        $equipment->update($data);
+            unset($data['image'], $data['remove_image']);
+            if ($request->hasFile('image') || $request->boolean('remove_image')) {
+                $oldImage = $equipment->image;
+                $data['image'] = $request->hasFile('image') ? $request->file('image')->store('equipments', 'public') : null;
+                if ($oldImage) {
+                    DB::afterCommit(fn () => \Storage::disk('public')->delete($oldImage));
+                }
+            }
+            $equipment->update($data);
+        });
 
         return redirect()->route('equipments.index')->with('success', 'Equipment updated successfully');
     }
@@ -125,12 +120,16 @@ class EquipmentController extends Controller
             return back()->with('error', 'Equipment not found');
         }
 
-        // Delete image if exists
-        if ($equipment->image && \Storage::disk('public')->exists($equipment->image)) {
-            \Storage::disk('public')->delete($equipment->image);
-        }
-
-        $equipment->delete();
+        DB::transaction(function () use ($id) {
+            $equipment = Equipment::query()->lockForUpdate()->findOrFail($id);
+            if ($equipment->allocatedQuantity() > 0) {
+                throw ValidationException::withMessages(['equipment' => 'Resolve outstanding reservations before deleting this equipment.']);
+            }
+            $equipment->delete();
+            if ($equipment->image) {
+                DB::afterCommit(fn () => \Storage::disk('public')->delete($equipment->image));
+            }
+        });
 
         return redirect()->route('equipments.index')->with('success', 'Equipment deleted successfully');
     }

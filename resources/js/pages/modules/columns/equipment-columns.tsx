@@ -26,6 +26,7 @@ import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { Book } from "../books";
 import { Equipment } from "../equipment";
+import { InventoryThumbnail } from '@/components/inventory-thumbnail';
 
 type DialogIsOpenProps = {
   isOpen: boolean
@@ -166,10 +167,35 @@ export function getEquipmentColumns(equipments: Equipment[]): ColumnDef<Equipmen
         </Button>
       ),
       cell: ({ row }) => (
-        <Badge variant="outline" className="capitalize">
-          {row.getValue("name")}
+        <div className="flex min-w-48 items-center gap-3">
+          <InventoryThumbnail image={row.original.image} title={row.original.name} kind="equipment" />
+          <span className="font-medium">{row.original.name}</span>
+        </div>
+      ),
+    },
+    {
+      accessorKey: "total_quantity",
+      header: "Total",
+      cell: ({ row }) => <span className="tabular-nums">{row.original.total_quantity}</span>,
+    },
+    {
+      accessorKey: "available_quantity",
+      header: "Available",
+      cell: ({ row }) => (
+        <Badge variant={row.original.available_quantity === 0 ? 'destructive' : 'secondary'} className="tabular-nums">
+          {row.original.available_quantity === 0 ? '0 · Out of Stock' : row.original.available_quantity}
         </Badge>
       ),
+    },
+    {
+      accessorKey: "reserved_quantity",
+      header: "Reserved",
+      cell: ({ row }) => <span className="tabular-nums">{row.original.reserved_quantity}</span>,
+    },
+    {
+      accessorKey: "borrowed_quantity",
+      header: "Borrowed",
+      cell: ({ row }) => <span className="tabular-nums">{row.original.borrowed_quantity}</span>,
     },
     {
       accessorKey: "status",
@@ -192,7 +218,7 @@ export function getEquipmentColumns(equipments: Equipment[]): ColumnDef<Equipmen
         </Button>
       ),
       cell: ({ row }) => {
-        return <div> {row.getValue("updated_at")}</div>;
+        return <div> {row.getValue("created_at")}</div>;
       },
     },
     {

@@ -113,6 +113,7 @@ function BookReservationActionsCell({ bookReservation }: BookReservationActionsC
                     </DropdownMenuItem>
                     <DropdownMenuItem
                         className="text-red-600 focus:text-red-600 focus:bg-red-50"
+                        disabled={bookReservation.status === 'Approved'}
                         onClick={openDeleteDialog}
                     >
                         <Trash2 className="mr-2 h-4 w-4" />

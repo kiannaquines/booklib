@@ -12,6 +12,7 @@ use App\Models\StudySpace;
 use App\Models\Books;
 use App\Models\SeatReservation;
 use Illuminate\Support\Facades\Cache;
+use App\Services\InventoryReservations;
 
 use App\Http\Controllers\Controller;
 
@@ -121,27 +122,16 @@ class StudentController extends Controller
 
     public function bookReservation()
     {
-        $books = Books::all()->map(function ($book) {
-            // Reset if last reset was not today
-            if ($book->last_reset_date != now()->toDateString()) {
-                $book->update([
-                    'reserved_today' => 0,
-                    'last_reset_date' => now()->toDateString(),
-                ]);
-            }
-            
+        $books = Books::withInventoryCounts()->get()->map(function ($book) {
+            $reason = $book->availabilityReason();
             return [
                 'id' => $book->id,
                 'title' => $book->title,
-                'status' => $book->status,
+                'status' => $reason ? 'Unavailable' : 'Available',
                 'author' => $book->author,
                 'image' => $book->image ? asset('storage/' . $book->image) : null,
                 'description' => $book->description,
-                'max_slots' => $book->max_slots,
-                'reserved_today' => $book->reserved_today,
-                'available_slots' => $book->max_slots - $book->reserved_today,
-                'available_quantity' => $book->available_quantity,
-                'total_quantity' => $book->total_quantity,
+                'availability_reason' => $reason,
             ];
         });
         return Inertia::render('student/book-reservation', [
@@ -152,26 +142,15 @@ class StudentController extends Controller
 
     public function equipmentReservation()
     {
-        $equipments = Equipment::all()->map(function ($equipment) {
-            // Reset if last reset was not today
-            if ($equipment->last_reset_date != now()->toDateString()) {
-                $equipment->update([
-                    'reserved_today' => 0,
-                    'last_reset_date' => now()->toDateString(),
-                ]);
-            }
-            
+        $equipments = Equipment::withInventoryCounts()->get()->map(function ($equipment) {
+            $reason = $equipment->availabilityReason();
             return [
                 'id' => $equipment->id,
                 'name' => $equipment->name,
-                'status' => $equipment->status,
+                'status' => $reason ? 'Unavailable' : 'Available',
                 'image' => $equipment->image ? asset('storage/' . $equipment->image) : null,
                 'description' => $equipment->description,
-                'max_slots' => $equipment->max_slots,
-                'reserved_today' => $equipment->reserved_today,
-                'available_slots' => $equipment->max_slots - $equipment->reserved_today,
-                'available_quantity' => $equipment->available_quantity,
-                'total_quantity' => $equipment->total_quantity,
+                'availability_reason' => $reason,
             ];
         });
         return Inertia::render('student/equipment-reservation', [
@@ -207,48 +186,13 @@ class StudentController extends Controller
             'book_id' => 'required|exists:books,id',
         ]);
 
-        $book = Books::findOrFail($request->book_id);
-        
-        // Reset if last reset was not today
-        if ($book->last_reset_date != now()->toDateString()) {
-            $book->update([
-                'reserved_today' => 0,
-                'last_reset_date' => now()->toDateString(),
-            ]);
-            $book->refresh();
-        }
-        
-        // Check if book has available slots
-        if ($book->reserved_today >= $book->max_slots) {
-            return back()->withErrors([
-                'slots' => 'This book has reached its maximum reservation limit for today. Please try again tomorrow.'
-            ]);
-        }
-
-        // Check if book has available quantity
-        if ($book->available_quantity <= 0) {
-            return back()->withErrors([
-                'quantity' => 'This book is currently out of stock. Please try again later.'
-            ]);
-        }
-
-        BookReservation::create([
+        app(InventoryReservations::class)->create(Books::class, 'book_id', [
             'user_id' => $this->userId(),
             'book_id' => $request->book_id,
             'start_time' => now(),
             'end_time' => now()->addDays(3),
+            'status' => 'Pending',
         ]);
-
-        // Increment reserved_today counter
-        $book->increment('reserved_today');
-        
-        // Decrement available quantity
-        $book->decrement('available_quantity');
-        
-        // Update status to Unavailable if all slots are taken or no stock
-        if ($book->reserved_today >= $book->max_slots || $book->available_quantity <= 0) {
-            $book->update(['status' => 'Unavailable']);
-        }
 
         $this->incrementReservationCount('book');
 
@@ -298,48 +242,13 @@ class StudentController extends Controller
             'equipment' => 'required|exists:equipments,id',
         ]);
 
-        $equipment = Equipment::findOrFail($request->equipment);
-        
-        // Reset if last reset was not today
-        if ($equipment->last_reset_date != now()->toDateString()) {
-            $equipment->update([
-                'reserved_today' => 0,
-                'last_reset_date' => now()->toDateString(),
-            ]);
-            $equipment->refresh();
-        }
-        
-        // Check if equipment has available slots
-        if ($equipment->reserved_today >= $equipment->max_slots) {
-            return back()->withErrors([
-                'slots' => 'This equipment has reached its maximum reservation limit for today. Please try again tomorrow.'
-            ]);
-        }
-
-        // Check if equipment has available quantity
-        if ($equipment->available_quantity <= 0) {
-            return back()->withErrors([
-                'quantity' => 'This equipment is currently out of stock. Please try again later.'
-            ]);
-        }
-
-        EquipmentReservation::create([
+        app(InventoryReservations::class)->create(Equipment::class, 'equipment_id', [
             'user_id' => $this->userId(),
             'equipment_id' => $request->equipment,
             'start_time' => now(),
             'end_time' => now()->addDays(3),
+            'status' => 'Pending',
         ]);
-
-        // Increment reserved_today counter
-        $equipment->increment('reserved_today');
-        
-        // Decrement available quantity
-        $equipment->decrement('available_quantity');
-        
-        // Update status to In Use if all slots are taken or no stock
-        if ($equipment->reserved_today >= $equipment->max_slots || $equipment->available_quantity <= 0) {
-            $equipment->update(['status' => 'In Use']);
-        }
 
         $this->incrementReservationCount('equipment');
 
@@ -348,17 +257,18 @@ class StudentController extends Controller
 
     public function editBookReservation(string $id)
     {
-        $bookReservation = BookReservation::findOrFail($id);
+        $bookReservation = BookReservation::where('user_id', $this->userId())->findOrFail($id);
+        abort_unless($bookReservation->status === 'Pending', 403);
         return Inertia::render('student/update/edit-book-reservation', [
             'bookReservation' => [
                 'id' => $bookReservation->id,
                 'book_id' => $bookReservation->book_id,
             ],
-            'books' => Books::all()->map(function ($book) {
+            'books' => Books::withInventoryCounts()->get()->map(function ($book) {
                 return [
                     'id' => $book->id,
                     'title' => $book->title,
-                    'status' => $book->status,
+                    'status' => $book->availabilityReason() ? 'Unavailable' : 'Available',
                     'author' => $book->author,
                     'image' => $book->image ? asset('storage/' . $book->image) : null,
                     'description' => $book->description,
@@ -387,17 +297,18 @@ class StudentController extends Controller
     }
     public function editEquipmentReservation(string $id)
     {
-        $equipmentReservation = EquipmentReservation::findOrFail($id);
+        $equipmentReservation = EquipmentReservation::where('user_id', $this->userId())->findOrFail($id);
+        abort_unless($equipmentReservation->status === 'Pending', 403);
         return Inertia::render('student/update/edit-equipment-reservation', [
             'equipmentReservation' => [
                 'id' => $equipmentReservation->id,
                 'equipment_id' => $equipmentReservation->equipment_id,
             ],
-            'equipments' => Equipment::all()->map(function ($equipment) {
+            'equipments' => Equipment::withInventoryCounts()->get()->map(function ($equipment) {
                 return [
                     'id' => $equipment->id,
                     'name' => $equipment->name,
-                    'status' => $equipment->status,
+                    'status' => $equipment->availabilityReason() ? 'Unavailable' : 'Available',
                     'image' => $equipment->image ? asset('storage/' . $equipment->image) : null,
                     'description' => $equipment->description,
                 ];
@@ -411,12 +322,9 @@ class StudentController extends Controller
             'book_id' => 'required|exists:books,id',
         ]);
 
-        $bookReservation = BookReservation::findOrFail($id);
-        $bookReservation->update([
+        app(InventoryReservations::class)->update(Books::class, 'book_id', $id, [
             'book_id' => $request->book_id,
-        ]);
-
-        Books::where('id', $request->book_id)->update(['status' => 'Unavailable']);
+        ], $this->userId());
 
         return redirect()->route('student.myBookReservation')->with(['success' => 'You have successfully updated the book reservation.']);
     }
@@ -445,12 +353,9 @@ class StudentController extends Controller
             'equipment' => 'required|exists:equipments,id',
         ]);
 
-        $equipmentReservation = EquipmentReservation::findOrFail($id);
-        $equipmentReservation->update([
+        app(InventoryReservations::class)->update(Equipment::class, 'equipment_id', $id, [
             'equipment_id' => $request->equipment,
-        ]);
-
-        Equipment::where('id', $request->equipment)->update(['status' => 'In Use']);
+        ], $this->userId());
 
         return redirect()->route('student.myEquipmentReservation')->with(['success' => 'You have successfully updated the equipment reservation.']);
     }

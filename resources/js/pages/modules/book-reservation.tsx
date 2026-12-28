@@ -21,6 +21,7 @@ export type BookReservation = {
   space_id: number;
   start_time: string;
   end_time: string;
+  status: string;
   created_at: string;
   updated_at: string;
 }
@@ -54,6 +55,10 @@ const BookReservation = ({ books }: BookReservationProps) => {
                 {
                   value: "Rejected",
                   label: "Rejected",
+                },
+                {
+                  value: "Returned",
+                  label: "Returned",
                 },
               ]}
             />

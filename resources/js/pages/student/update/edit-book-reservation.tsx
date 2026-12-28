@@ -94,7 +94,7 @@ export default function EditBookReservation({ bookReservation, books }: EditBook
                                     <SelectContent>
                                         {books.map(function (book) {
                                             return (
-                                                <SelectItem key={book.id} value={book.id.toString()} disabled={book.status === 'Unavailable'}>{book.status} - {book.title}</SelectItem>
+                                                <SelectItem key={book.id} value={book.id.toString()} disabled={book.status === 'Unavailable' && String(book.id) !== String(bookReservation.book_id)}>{book.status} - {book.title}</SelectItem>
                                             )
                                         })}
                                     </SelectContent>

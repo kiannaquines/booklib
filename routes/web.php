@@ -15,9 +15,7 @@ use App\Http\Controllers\SeatReservationController;
 use App\Http\Controllers\Student\StudentController;
 
 Route::middleware(['auth', 'verified'])->group(function () {
-    Route::delete('books/{id}', [BookController::class, 'destroy'])->name('books.destroy');
     Route::delete('book-categories/{id}', [BookCategoryController::class, 'destroy'])->name('book-categories.destroy');
-    Route::delete('equipments/{id}', [EquipmentController::class, 'destroy'])->name('equipments.destroy');
     Route::delete('study-spaces/{id}', [StudySpaceController::class, 'destroy'])->name('study-spaces.destroy');
     Route::delete('users/{id}', [UserController::class, 'destroy'])->name('users.destroy');
     Route::delete('book-reservations/{id}', [BookReservationController::class, 'destroy'])->name('book-reservations.destroy');
@@ -26,6 +24,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 });
 
 Route::middleware(['auth', 'verified', 'admin.only'])->group(function () {
+    Route::delete('books/{id}', [BookController::class, 'destroy'])->name('books.destroy');
+    Route::delete('equipments/{id}', [EquipmentController::class, 'destroy'])->name('equipments.destroy');
     // Dashboard Routes
     Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
 

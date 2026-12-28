@@ -133,17 +133,17 @@ const CreateEquipment = () => {
 
                         <div className="grid w-full items-center gap-4 mt-4">
                             <div className="flex flex-col space-y-1.5">
-                                <Label htmlFor="total_quantity">Quantity</Label>
+                                <Label htmlFor="total_quantity">Total quantity</Label>
                                 <Input
                                     id="total_quantity"
                                     type="number"
-                                    min="1"
+                                    min="0"
                                     value={data.total_quantity}
                                     onChange={(e) => setData("total_quantity", e.target.value)}
-                                    placeholder="Number of equipment available"
+                                    placeholder="Total number of units"
                                 />
                                 <p className="text-xs text-muted-foreground">
-                                    Total number of units available for reservation
+                                    All units owned by the library, including reserved and borrowed units.
                                 </p>
                             </div>
                         </div>

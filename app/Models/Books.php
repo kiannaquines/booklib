@@ -5,10 +5,12 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use App\Models\Concerns\HasInventory;
 
 class Books extends Model
 {
-    use HasFactory;
+    use HasFactory, HasInventory;
     protected $table = 'books';
 
     protected $fillable = [
@@ -19,7 +21,6 @@ class Books extends Model
         'description',
         'status',
         'total_quantity',
-        'available_quantity',
         'max_slots',
         'reserved_today',
         'last_reset_date',
@@ -34,5 +35,10 @@ class Books extends Model
     public function category(): BelongsTo
     {
         return $this->belongsTo(BookCategory::class, 'category_id');
+    }
+
+    public function reservations(): HasMany
+    {
+        return $this->hasMany(BookReservation::class, 'book_id');
     }
 }

@@ -136,7 +136,7 @@ const UpdateEquipmentReservation = ({ equipmentReservation, equipments, users }:
                                     <SelectContent>
                                         {equipments.map(function (equipment) {
                                             return (
-                                                <SelectItem key={equipment.id} value={equipment.id.toString()} disabled={equipment.status === 'Unavailable'}>{equipment.status} - {equipment.name}</SelectItem>
+                                                <SelectItem key={equipment.id} value={equipment.id.toString()} disabled={equipment.status === 'Unavailable' && String(equipment.id) !== String(equipmentReservation.equipment_id)}>{equipment.status} - {equipment.name}</SelectItem>
                                             )
                                         })}
                                     </SelectContent>
@@ -152,9 +152,9 @@ const UpdateEquipmentReservation = ({ equipmentReservation, equipments, users }:
                                         <SelectValue placeholder="Status" />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        {['Pending', 'Approved', 'Rejected'].map(function (status) {
+                                        {['Pending', 'Approved', 'Rejected', 'Returned'].map(function (status) {
                                             return (
-                                                <SelectItem key={status} value={status}>{status}</SelectItem>
+                                                <SelectItem key={status} value={status} disabled={status === 'Returned' && !['Approved', 'Returned'].includes(equipmentReservation.status)}>{status}</SelectItem>
                                             )
                                         })}
                                     </SelectContent>

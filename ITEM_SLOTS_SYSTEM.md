@@ -1,5 +1,7 @@
 # Item Slots Reservation System
 
+> Historical implementation notes. See [INVENTORY.md](INVENTORY.md) for the current stock rules and student visibility. Daily slot limits still apply, but physical quantity and daily slots are now separate.
+
 ## Overview
 Each book and equipment item now has **25 reservation slots per day** that reset automatically at midnight. This allows multiple users to reserve the same item each day.
 

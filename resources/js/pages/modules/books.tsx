@@ -17,7 +17,12 @@ export type Book = {
   author: string;
   category: string;
   category_id: number | null;
+  image: string | null;
   status: string;
+  total_quantity: number;
+  available_quantity: number;
+  reserved_quantity: number;
+  borrowed_quantity: number;
   created_at: string;
   updated_at: string;
 }
@@ -33,10 +38,10 @@ const Books = ({ books }: BooksProps) => {
       <div className="flex h-full flex-1 flex-col gap-4 rounded-xl p-4 overflow-x-auto">
         <div className="relative h-full flex-1 overflow-hidden rounded-xl border border-sidebar-border/70 md:min-h-min dark:border-sidebar-border p-5">
           <DataTable
-            tableTitle='Available Books'
+            tableTitle='Book Inventory'
             filterColumn='title'
             filterPlaceholder='Search by title'
-            tableDescription='Books available in the library'
+            tableDescription='Manage books and monitor remaining stock'
             addButtonName='Add New Book'
             data={books}
             columns={getBooksColumns(books)}

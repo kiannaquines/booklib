@@ -24,11 +24,7 @@ type EquipmentReservationProps = {
         status: string;
         image: string | null;
         description: string | null;
-        max_slots: number;
-        reserved_today: number;
-        available_slots: number;
-        available_quantity: number;
-        total_quantity: number;
+        availability_reason: string | null;
     }[];
     remainingReservations: number;
 }
@@ -107,11 +103,7 @@ export default function EquipmentReservation({ equipments, remainingReservations
                                         className="w-full h-full object-cover"
                                     />
                                 ) : (
-                                    <img
-                                        src="https://imgs.search.brave.com/Uyh5t_FR5z5491Bm5wCIFLehc9cgg_bzr375F4gJacA/rs:fit:860:0:0:0/g:ce/aHR0cHM6Ly9zdGF0/aWMudmVjdGVlenku/Y29tL3N5c3RlbS9y/ZXNvdXJjZXMvdGh1/bWJuYWlscy8wMTYv/OTE2LzQ3OS9zbWFs/bC9wbGFjZWhvbGRl/ci1pY29uLWRlc2ln/bi1mcmVlLXZlY3Rv/ci5qcGc"
-                                        alt={equipment.name}
-                                        className="w-32 h-32 object-contain"
-                                    />
+                                    <Wrench aria-hidden="true" className="h-16 w-16 text-muted-foreground" />
                                 )}
                                 <div className="absolute top-2 right-2">
                                     {equipment.status === 'Available' ? (
@@ -130,11 +122,6 @@ export default function EquipmentReservation({ equipments, remainingReservations
                             <CardHeader>
                                 <CardTitle className="line-clamp-1">{equipment.name}</CardTitle>
                                 <CardDescription className="line-clamp-1">Equipment</CardDescription>
-                                <div className="mt-2">
-                                    <Badge variant="secondary" className="text-xs">
-                                        {equipment.available_quantity}/{equipment.total_quantity} available
-                                    </Badge>
-                                </div>
                             </CardHeader>
                             <CardContent className="flex-1">
                                 {equipment.description ? (
@@ -150,7 +137,7 @@ export default function EquipmentReservation({ equipments, remainingReservations
                             <CardFooter>
                                 <Button
                                     className="w-full"
-                                    disabled={equipment.available_quantity === 0 || processing === equipment.id || remainingReservations === 0 || equipment.available_slots === 0}
+                                    disabled={equipment.status !== 'Available' || processing === equipment.id || remainingReservations === 0}
                                     onClick={() => handleReserveEquipment(equipment.id)}
                                 >
                                     {processing === equipment.id ? (
@@ -158,15 +145,10 @@ export default function EquipmentReservation({ equipments, remainingReservations
                                             <Loader2 className="w-4 h-4 mr-2 animate-spin" />
                                             Reserving...
                                         </>
-                                    ) : equipment.available_quantity === 0 ? (
+                                    ) : equipment.availability_reason ? (
                                         <>
                                             <XCircle className="w-4 h-4 mr-2" />
-                                            Out of Stock
-                                        </>
-                                    ) : equipment.available_slots === 0 ? (
-                                        <>
-                                            <XCircle className="w-4 h-4 mr-2" />
-                                            No Slots Available
+                                            {equipment.availability_reason}
                                         </>
                                     ) : (
                                         <>
